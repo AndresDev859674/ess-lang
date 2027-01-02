@@ -2,42 +2,53 @@ esdgrep - a lightweight ripgrep-inspired search tool for E//
 ============================================================
 
 esdgrep is a small, zero-dependency line-search utility written in E// (.ess).
-It is inspired by ripgrep (https://github.com/BurntSushi/ripgrep) but is not a
-full port: ripgrep is a mature Rust application with regex engines, ignore-file
-handling, parallel directory traversal, encoding support, and much more. esdgrep
-keeps the part that fits E//'s systems-first model - fast, explicit, literal
-line matching over files or standard input.
+It is inspired by ripgrep (https://github.com/BurntSushi/ripgrep) by Andrew
+Gallant / BurntSushi, but it is not a drop-in replacement. ripgrep is a mature
+Rust application (regex engines, Unicode-aware search, .gitignore/glob rules,
+parallel directory traversal, mmap, compressed search, rich output modes). 
+esdgrep ports the practical core that fits E//'s systems-first model: explicit,
+literal line matching over files or standard input, compiled to a native binary
+with no libc and no hidden runtime.
 
 Status
 ------
 Experimental app under apps/esdgrep. Built as a normal E// program with the
-reference compiler (no libc, no runtime in the generated binary).
+reference compiler.
 
 What it does
 ------------
-- Searches for a literal (fixed-string) pattern, one line at a time.
+- Searches for one or more literal (fixed-string) patterns, one line at a time.
 - Reads from named files, or from standard input when no file is given or when
   a file name is "-".
-- Prints matching lines to standard output.
-- Exit status: 0 when a match is found, 1 when no match is found, 2 on error.
+- Prints matching lines (or counts/names/only-matching text) to standard output.
+- Exit status: 0 when a match/selected result is found, 1 when none is found, 2
+  on error.
 
 Options
 -------
-  -F              Literal/fixed-string search (default; accepted for ripgrep
-                  compatibility).
-  -i              Case-insensitive ASCII matching.
-  -n              Print 1-based line numbers.
-  -v              Invert the match (select non-matching lines).
-  -c              Print only a count of matching lines per input.
-  -l              Print only the names of inputs that contain a match.
-  -H              Always print the file name prefix.
-  -h              Never print the file name prefix.
-  --help          Show usage.
-  --version       Show version.
-  --              End of options.
+  -e PATTERN            Pattern to search for (may be repeated; matches any).
+  -F, --fixed-strings   Literal/fixed-string search (default).
+  -i                    Case-insensitive ASCII matching.
+  -n                    Print 1-based line numbers.
+  -v                    Invert the match (select non-matching lines).
+  -w, --word-regexp     Match whole words only (ASCII word chars: [_A-Za-z0-9]).
+  -x, --line-regexp     Match whole lines only.
+  -c                    Print only a count of selected lines per input.
+  -l                    Print only names of inputs containing a match.
+  -L, --files-without-match
+                        Print only names of inputs containing no match.
+  -o                    Print only the matched text (one match per line).
+  -q, --quiet           Quiet: exit 0 on the first match.
+  -m NUM, --max-count NUM
+                        Stop after NUM selected lines per input.
+  -H / -h               Always / never print the file name prefix.
+  -s                    Suppress file open/read error messages.
+  --help                Show usage.
+  --version             Show version.
+  --                    End of options.
 
-When more than one input is searched, file names are prefixed by default (like
-ripgrep). Use -h/-H to override.
+When more than one input is searched, file names are prefixed by default. Use
+-h/-H to override. A lone "-" argument means standard input.
 
 Build and run
 -------------
@@ -46,7 +57,7 @@ From the repository root:
   make
   ./essc apps/esdgrep/esdgrep.ess -o build/esdgrep
   ./build/esdgrep pattern file.txt
-  printf 'hello\nworld\n' | ./build/esdgrep hello
+  printf 'hello\nworld\n' | ./build/esdgrep -n hello
 
 Direct-run (no output file left on disk):
 
@@ -57,18 +68,21 @@ Examples
   ./build/esdgrep TODO src/main.c
   ./build/esdgrep -n -i "error" build.log
   ./build/esdgrep -l "fn main" examples/hello.ess examples/arena_test.ess
-  cat README.md | ./build/esdgrep -n E//
+  ./build/esdgrep -e foo -e bar file.txt
+  ./build/esdgrep -w main src/main.c
+  ./build/esdgrep -L TODO *.ess
+  ./build/esdgrep -o -n "ess_" src/main.c
 
 Limitations (by design / current E// surface)
 ---------------------------------------------
-- Literal matching only (no regular expressions).
+- Literal matching only (no regular expressions, no PCRE2).
 - Case folding is ASCII-only.
-- No recursive directory walk, ignore rules, or globbing.
-- No memory-mapped I/O or parallel search.
-- Lines longer than the internal carry buffer are handled in chunks; matching is
-  line-oriented and buffered for normal text files.
-- Targets the native E// backends that provide sys_open/sys_read/sys_close
-  (Linux targets). Bytecode mode is not the intended runtime for file I/O.
+- No recursive directory walk, ignore rules (.gitignore), or globbing.
+- No memory-mapped I/O, parallel search, or encoding transcoding.
+- Line-oriented, buffered scan (fixed internal line/chunk buffers); very long
+  lines are matched against a buffered prefix.
+- Targets native E// backends that provide sys_open/sys_read/sys_close (Linux
+  targets). Bytecode mode is not the intended runtime for file I/O.
 
 Why this exists
 ---------------
