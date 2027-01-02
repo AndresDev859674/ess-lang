@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/AndresDev859674/e-lang/refs/heads/master/assets/icon.svg" width="240" alt="E//">
+<img src="https://raw.githubusercontent.com/AndresDev859674/e-lang/refs/heads/master/assets/icon.svg" width="220" alt="E//">
 
 **My answer to C++ and Rust is their lightness, despite also being a hybrid programming language, and their absolute speed. No dependencies, no libc, and no runtime :)**
 
