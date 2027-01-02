@@ -1,7 +1,7 @@
 ; E// Windows installer (NSIS).
 ; Build from the repository root:
 ;   makensis -DARCH=amd64 -DOUT_FILE=/abs/path/e-lang-windows-amd64-installer.exe \
-;            -DSRC_DIR=/abs/path/to/repo etc/installer_win.nsi
+;            -DSRC_DIR=/abs/path/to/repo pkg/windows/installer_win.nsi
 ;
 ; Installs per user into %LOCALAPPDATA%\Programs\e-lang (no UAC prompt),
 ; optionally adds the directory to the user PATH, and registers an uninstaller.

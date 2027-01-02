@@ -6,7 +6,7 @@ description: Release checklist for E// — writing releases/vX.Y.Z.rst in RST, s
 # E// release and packaging
 
 Use this skill when cutting or documenting a release, updating version numbers
-or README badges, changing Nix/Flake packaging, touching `etc/installer_win.nsi`
+or README badges, changing Nix/Flake packaging, touching `pkg/windows/installer_win.nsi`
 metadata, updating AUR `essc-git`, or adjusting CI artifact names.
 
 ## 1. Version sources of truth (sync all of them)
@@ -15,7 +15,7 @@ Search for every current version string before and after a bump:
 
 ```console
 grep -RInE "0\.[0-9]+\.[0-9]+|VERSION4?|release-" README.md default.nix flake.nix \
-  etc/installer_win.nsi releases .github .drone.yml
+  pkg/windows/installer_win.nsi releases .github .drone.yml
 ```
 
 Places that carry version/release state:
@@ -24,7 +24,7 @@ Places that carry version/release state:
   and the release-notes list near the bottom (`releases/vX.Y.Z.rst` — current
   marker). Keep badge color `C84638` / labelColor `111111` consistent.
 - `default.nix` — `version = "X.Y.Z"`.
-- `etc/installer_win.nsi` — `!define VERSION "X.Y.Z"` and
+- `pkg/windows/installer_win.nsi` — `!define VERSION "X.Y.Z"` and
   `!define VERSION4 "X.Y.Z.0"` (and any installer display text).
 - `releases/vX.Y.Z.rst` — release note for the new version.
 - CI/packaging scripts — artifact names generally come from matrix `name`
@@ -35,7 +35,7 @@ Places that carry version/release state:
   one as part of a release without adding tests/docs.
 
 **Known drift to check:** at the time this skill was written, `README.md` and
-`default.nix` said `0.5.0` while `etc/installer_win.nsi` said `0.6.0` (and git
+`default.nix` said `0.5.0` while `pkg/windows/installer_win.nsi` said `0.6.0` (and git
 history has `v0.6.0` commits). Before releasing, decide the intended version and
 sync all files deliberately rather than copying one mismatched value.
 
@@ -141,7 +141,7 @@ PKGBUILD is hosted on AUR, not in this repository.
   `essvm.exe`, `nasm.exe`, `LICENSE.nasm`, `LICENSE`, `README.md`; `-zig` adds
   `zig.exe`, `LICENSE.zig`, `zig/lib/std/README.txt`; `-minimal` has only
   `essc.exe`, `essvm.exe`, `LICENSE`, `README.md`; installer variants run
-  `makensis -DARCH=... -DOUT_FILE=... -DSRC_DIR=... etc/installer_win.nsi`
+  `makensis -DARCH=... -DOUT_FILE=... -DSRC_DIR=... pkg/windows/installer_win.nsi`
   producing `e-lang-windows-<arch>-installer.exe`. 32-bit MinGW LDFLAGS carry NT
   5.1 version flags.
 - Darwin job (macOS) builds native and packages artifacts.
@@ -156,7 +156,7 @@ installer docs; never drop required license files from shipped bundles.
 ## 6. Release checklist
 
 1. Decide version and date; ensure working tree clean except intended changes.
-2. Bump `README.md` badge, `default.nix` version, `etc/installer_win.nsi`
+2. Bump `README.md` badge, `default.nix` version, `pkg/windows/installer_win.nsi`
    `VERSION`/`VERSION4`, and any other occurrences found by grep.
 3. Write `releases/vX.Y.Z.rst` in RST conventions; add to README release list as
    `current`; move `current` marker from previous note.
@@ -168,7 +168,7 @@ installer docs; never drop required license files from shipped bundles.
    - `make clean && make && make test`
    - `make test-cross` where toolchains exist; `make test-no-nasm`
    - `nix flake check` / `nix build .#` if Nix is installed
-   - `makensis -DARCH=amd64 -DOUT_FILE=... -DSRC_DIR="$PWD" etc/installer_win.nsi`
+   - `makensis -DARCH=amd64 -DOUT_FILE=... -DSRC_DIR="$PWD" pkg/windows/installer_win.nsi`
      if `nsis` is installed, and check installer `VERSION`/artifact names
    - validate RST syntax (e.g. `python3 -m docutils`/`rst2html` if present) and
      ensure frontmatter/skills unaffected.

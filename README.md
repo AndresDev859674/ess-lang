@@ -440,7 +440,7 @@ Windows artifacts are published in three shapes:
 
 The built-in linker reads NASM's COFF object, resolves `.text`/`.data`/`.rdata`/`.bss`, applies x86 and x86-64 COFF relocations, and writes a PE32 or PE32+ image with a kernel32 import table and IAT. The standard package therefore needs only `nasm` to assemble sources.
 
-Installer builds (`e-lang-windows-amd64-installer.exe`, `e-lang-windows-386-installer.exe`) are generated from `etc/installer_win.nsi` and install the standard bundle per user with `PATH` integration.
+Installer builds (`e-lang-windows-amd64-installer.exe`, `e-lang-windows-386-installer.exe`) are generated from `pkg/windows/installer_win.nsi` and install the standard bundle per user with `PATH` integration.
 
 ---
 

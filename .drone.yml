@@ -93,7 +93,7 @@ steps:
             if [ "$${arch}" = "amd64" ]; then cp zig-x86_64.exe zig.exe; else cp zig-x86.exe zig.exe; fi
           fi
           if [ "$${installer}" = "true" ]; then
-            makensis -DARCH="$${arch}" -DOUT_FILE="$PWD/release_assets/e-lang-$${name}.exe" -DSRC_DIR="$PWD" etc/installer_win.nsi
+            makensis -DARCH="$${arch}" -DOUT_FILE="$PWD/release_assets/e-lang-$${name}.exe" -DSRC_DIR="$PWD" pkg/windows/installer_win.nsi
           else
             files="essc.exe essvm.exe LICENSE README.md lib"
             [ "$${variant}" != "minimal" ] && files="$${files} nasm.exe LICENSE.nasm"

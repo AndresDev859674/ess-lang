@@ -138,7 +138,7 @@ jobs:
             -DARCH=${{ matrix.arch }} \
             -DOUT_FILE="$PWD/release_assets/e-lang-${{ matrix.name }}.exe" \
             -DSRC_DIR="$PWD" \
-            etc/installer_win.nsi
+            pkg/windows/installer_win.nsi
       - name: Package Artifact
         if: matrix.installer != true
         run: |

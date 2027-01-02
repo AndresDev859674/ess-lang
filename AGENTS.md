@@ -167,7 +167,7 @@ Hard constraints for every change:
 ├── tests/                    # negative E// tests, helper C, TCP client
 ├── docs/                     # reStructuredText chapters 01-12 + README.md map
 ├── releases/                 # per-version RST release notes (v0.1.0 ... v0.5.0)
-├── etc/installer_win.nsi     # NSIS Windows installer (dark theme, components, PATH)
+├── pkg/windows/installer_win.nsi     # NSIS Windows installer (dark theme, components, PATH)
 └── assets/installer/         # installer BMP v3 and ICO artwork
 ```
 
@@ -282,7 +282,7 @@ and `.agents/` remain visible to git (not ignored).
   compiles them. They are checked against RFC/NIST vectors by
   `examples/crypto_hash_test.ess` and `make test-lib`; keep both green when
   touching them, and ship `lib/` with `Makefile`, `default.nix`,
-  `etc/installer_win.nsi`, and the CI artifact lists. `use "lib/..."` falls
+  `pkg/windows/installer_win.nsi`, and the CI artifact lists. `use "lib/..."` falls
   back to the compiler's own directory or `<prefix>/share/e-lang` (see
   `parser_set_lib_dir` in `src/frontend/parser.c`).
 - **Toolchain/build changes:** keep `Makefile` the source of truth, update

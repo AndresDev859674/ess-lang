@@ -8,7 +8,7 @@ description: Working on E//'s built-in COFF/PE32/PE32+ linker, Windows kernel32 
 Use this skill for anything touching `src/platform/pe_linker.c/.h`,
 `src/platform/platform_win32.c`, `src/platform/platform_win64.c`, Windows
 toolchain dispatch in `src/platform/toolchain.c`, `src/codegen/emit_x86_64_bin.c`
-PE output, `etc/installer_win.nsi`, installer assets under `assets/installer/`,
+PE output, `pkg/windows/installer_win.nsi`, installer assets under `assets/installer/`,
 and Windows packaging/tests. Also read
 `.agents/skills/abi-and-backends/SKILL.md` for Win32/Win64 ABIs.
 
@@ -139,10 +139,10 @@ wraps it in the E// helper ABI:
   changing PE header fields or import thunk layout, update both writers and
   verify `file` reports `PE32+ executable`.
 
-## 3. NSIS installer (`etc/installer_win.nsi`)
+## 3. NSIS installer (`pkg/windows/installer_win.nsi`)
 
 Built by CI with `makensis -DARCH=<amd64|i386> -DOUT_FILE=<abs .exe>
--DSRC_DIR=<repo root> etc/installer_win.nsi`. `VERSION` is currently `0.6.0`
+-DSRC_DIR=<repo root> pkg/windows/installer_win.nsi`. `VERSION` is currently `0.6.0`
 and `VERSION4` `0.6.0.0` (check/sync with repository version when releasing).
 Unicode installer, `SetCompressor /SOLID lzma`, per-user install
 (`RequestExecutionLevel user`, `InstallDir $LOCALAPPDATA\Programs\e-lang`), no
@@ -239,7 +239,7 @@ Rules:
 - Keep the coral/dark palette consistent with README branding; if replacing
   icons, preserve 16×16 and 32×32 entries (and larger if present) and verify
   `makensis` accepts them.
-- Update `etc/installer_win.nsi` paths/defines if asset names change; do not
+- Update `pkg/windows/installer_win.nsi` paths/defines if asset names change; do not
   commit stray source art into `assets/installer/` unless it is shipped.
 
 ## 6. Verify before finishing
@@ -254,7 +254,7 @@ file build/hello_win64.exe         # PE32+ executable
 file build/arena_win32.exe         # PE32 executable
 # Installer (Linux with nsis installed):
 makensis -DARCH=amd64 -DOUT_FILE="$PWD/build/e-lang-windows-amd64-installer.exe" \
-  -DSRC_DIR="$PWD" etc/installer_win.nsi
+  -DSRC_DIR="$PWD" pkg/windows/installer_win.nsi
 file assets/installer/*.bmp assets/installer/*.ico
 ```
 
