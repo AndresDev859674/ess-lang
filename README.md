@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/AndresDev859674/e-lang/refs/heads/master/assets/mascot.svg" width="300" alt="E//">
-
-# E// (`.ess`)
+<img src="https://raw.githubusercontent.com/AndresDev859674/e-lang/refs/heads/master/assets/icon.svg" width="240" alt="E//">
 
 **My answer to C++ and Rust is their lightness, despite also being a hybrid programming language, and their absolute speed. No dependencies, no libc, and no runtime :)**
 
@@ -40,6 +38,11 @@ Hello World!
 
 ---
 
+<div align="center">
+    <img src="https://raw.githubusercontent.com/AndresDev859674/e-lang/refs/heads/master/assets/mascot.svg" width="240" alt="E//">
+</div>
+
+  
 ## Why E// exists — zero bloat as an answer to C++ and Rust
 
 C++ buys power with endless complexity, implicit costs, and manual memory management that leaks by default. Rust removes whole classes of bugs with a borrow checker and a Cargo ecosystem, but the compiler, build graph, and cognitive tax become their own kind of weight. E// takes a different path: **absolute lightweight design and zero bloat**, without giving up modern ergonomics or low-level control.

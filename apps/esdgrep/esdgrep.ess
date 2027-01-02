@@ -1,0 +1,497 @@
+/* esdgrep - lightweight ripgrep-inspired literal line search in E//.
+ *
+ * Searches for a fixed pattern in files or stdin. No regex, no libc,
+ * no runtime - just syscalls and explicit memory.
+ *
+ * Exit: 0 match found, 1 no match, 2 error.
+ */
+
+const CHUNK: u64 = 8192;
+const LINE_MAX: u64 = 65536;
+
+fn write_str(fd: u64, s: ptr<u8>, len: u64) {
+    sys_write(fd, s, len);
+    ret;
+}
+
+fn cstr_len(s: ptr<u8>) -> u64 {
+    let n: u64 = 0;
+    while (s[n] != 0) {
+        n = n + 1;
+    }
+    ret n;
+}
+
+fn streq(a: ptr<u8>, b: ptr<u8>) -> u64 {
+    let i: u64 = 0;
+    while (a[i] != 0) {
+        if (a[i] != b[i]) {
+            ret 0;
+        }
+        i = i + 1;
+    }
+    if (b[i] != 0) {
+        ret 0;
+    }
+    ret 1;
+}
+
+fn lower_byte(c: u64) -> u64 {
+    if (c >= 65) {
+        if (c <= 90) {
+            ret c + 32;
+        }
+    }
+    ret c;
+}
+
+fn starts_with(hay: ptr<u8>, hay_len: u64, needle: ptr<u8>, needle_len: u64) -> u64 {
+    let i: u64 = 0;
+    if (needle_len > hay_len) {
+        ret 0;
+    }
+    while (i < needle_len) {
+        if (hay[i] != needle[i]) {
+            ret 0;
+        }
+        i = i + 1;
+    }
+    ret 1;
+}
+
+fn find_lit(hay: ptr<u8>, hay_len: u64, needle: ptr<u8>, needle_len: u64, icase: u64) -> u64 {
+    let i: u64 = 0;
+
+    if (needle_len == 0) {
+        ret 1;
+    }
+    if (needle_len > hay_len) {
+        ret 0;
+    }
+    while (i + needle_len <= hay_len) {
+        let j: u64 = 0;
+        let ok: u64 = 1;
+        while (j < needle_len) {
+            let a: u64 = hay[i + j];
+            let b: u64 = needle[j];
+            if (icase == 1) {
+                a = lower_byte(a);
+                b = lower_byte(b);
+            }
+            if (a != b) {
+                ok = 0;
+                j = needle_len;
+            } else {
+                j = j + 1;
+            }
+        }
+        if (ok == 1) {
+            ret 1;
+        }
+        i = i + 1;
+    }
+    ret 0;
+}
+
+fn write_u64(fd: u64, value: u64) {
+    let digits: u8[32];
+    let pos: u64 = 32;
+    let v: u64 = value;
+
+    if (v == 0) {
+        pos = pos - 1;
+        digits[pos] = 48;
+    }
+    while (v != 0) {
+        pos = pos - 1;
+        digits[pos] = 48 + (v % 10);
+        v = v / 10;
+    }
+    sys_write(fd, digits + pos, 32 - pos);
+    ret;
+}
+
+fn write_err(msg: ptr<u8>) {
+    let n: u64 = cstr_len(msg);
+    sys_write(2, msg, n);
+    ret;
+}
+
+fn usage() {
+    write_err("usage: esdgrep [options] <pattern> [file ...]\n");
+    write_err("  -F         fixed-string match (default)\n");
+    write_err("  -i         case-insensitive ASCII match\n");
+    write_err("  -n         print line numbers\n");
+    write_err("  -v         invert match\n");
+    write_err("  -c         print match count per input\n");
+    write_err("  -l         print only names of matching inputs\n");
+    write_err("  -H / -h    show / hide file name prefix\n");
+    write_err("  --help     show this help\n");
+    write_err("  --version  show version\n");
+    ret;
+}
+
+/* Print one matching/output line. line has line_len bytes and may or may
+ * not end with '\n'. */
+fn emit_line(path: ptr<u8>, path_len: u64, show_name: u64, show_num: u64,
+             line_no: u64, line: ptr<u8>, line_len: u64) {
+    if (show_name == 1) {
+        sys_write(1, path, path_len);
+        sys_write(1, ":", 1);
+    }
+    if (show_num == 1) {
+        write_u64(1, line_no);
+        sys_write(1, ":", 1);
+    }
+    sys_write(1, line, line_len);
+    if (line_len == 0) {
+        sys_write(1, "\n", 1);
+    } else {
+        if (line[line_len - 1] != 10) {
+            sys_write(1, "\n", 1);
+        }
+    }
+    ret;
+}
+
+/* Search one open fd. Returns number of selected lines, or (0 - 1) on read error. */
+fn search_fd(fd: u64, path: ptr<u8>, path_len: u64, needle: ptr<u8>, needle_len: u64,
+             icase: u64, invert: u64, show_name: u64, show_num: u64,
+             count_only: u64, list_only: u64) -> u64 {
+    let matches: u64 = 0;
+
+    arena 131072 {
+        let chunk: ptr<u8> = alloc(CHUNK);
+        let linebuf: ptr<u8> = alloc(LINE_MAX);
+        let linelen: u64 = 0;
+        let line_no: u64 = 1;
+        let done: u64 = 0;
+        let read_err: u64 = 0;
+
+        while (done == 0) {
+            let n: u64 = sys_read(fd, chunk, CHUNK);
+            let i: u64 = 0;
+
+            if (n < 0) {
+                read_err = 1;
+                done = 1;
+            } else {
+                if (n == 0) {
+                    done = 1;
+                } else {
+                    while (i < n) {
+                        let c: u64 = chunk[i];
+                        if (linelen < LINE_MAX) {
+                            linebuf[linelen] = c;
+                            linelen = linelen + 1;
+                        } else {
+                            /* Overflow: keep scanning to end of line but only
+                             * match against the buffered prefix. */
+                        }
+
+                        if (c == 10) {
+                            let matched: u64 = find_lit(linebuf, linelen, needle, needle_len, icase);
+                            let selected: u64 = matched;
+                            if (invert == 1) {
+                                if (matched == 1) {
+                                    selected = 0;
+                                } else {
+                                    selected = 1;
+                                }
+                            }
+                            if (selected == 1) {
+                                matches = matches + 1;
+                                if (count_only == 0) {
+                                    if (list_only == 0) {
+                                        emit_line(path, path_len, show_name, show_num,
+                                                  line_no, linebuf, linelen);
+                                    }
+                                }
+                            }
+                            linelen = 0;
+                            line_no = line_no + 1;
+                        }
+                        i = i + 1;
+                    }
+                }
+            }
+        }
+
+        /* Final line without trailing newline. */
+        if (read_err == 0) {
+            if (linelen > 0) {
+                let matched2: u64 = find_lit(linebuf, linelen, needle, needle_len, icase);
+                let selected2: u64 = matched2;
+                if (invert == 1) {
+                    if (matched2 == 1) {
+                        selected2 = 0;
+                    } else {
+                        selected2 = 1;
+                    }
+                }
+                if (selected2 == 1) {
+                    matches = matches + 1;
+                    if (count_only == 0) {
+                        if (list_only == 0) {
+                            emit_line(path, path_len, show_name, show_num,
+                                      line_no, linebuf, linelen);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (read_err == 1) {
+            ret 0 - 1;
+        }
+    }
+    ret matches;
+}
+
+fn is_option(arg: ptr<u8>) -> u64 {
+    if (arg[0] == 45) {
+        if (arg[1] != 0) {
+            ret 1;
+        }
+    }
+    ret 0;
+}
+
+fn main() -> u64 {
+    let icase: u64 = 0;
+    let show_num: u64 = 0;
+    let invert: u64 = 0;
+    let count_only: u64 = 0;
+    let list_only: u64 = 0;
+    let show_name_mode: u64 = 0; /* 0=auto, 1=always, 2=never */
+    let pattern: ptr<u8> = 0;
+    let pattern_set: u64 = 0;
+    let file_start: u64 = 0;
+    let file_count: u64 = 0;
+    let i: u64 = 1;
+    let opts_done: u64 = 0;
+    let had_error: u64 = 0;
+    let had_match: u64 = 0;
+    let ac: u64 = argc();
+
+    while (i < ac) {
+        let arg: ptr<u8> = argv(i);
+        if (opts_done == 1) {
+            if (pattern_set == 0) {
+                pattern = arg;
+                pattern_set = 1;
+            } else {
+                if (file_count == 0) {
+                    file_start = i;
+                }
+                file_count = file_count + 1;
+            }
+        } else {
+            if (streq(arg, "--") == 1) {
+                opts_done = 1;
+            } else {
+                if (streq(arg, "--help") == 1) {
+                    usage();
+                    ret 0;
+                } else {
+                    if (streq(arg, "--version") == 1) {
+                        sys_write(1, "esdgrep 0.1.0\n", 14);
+                        ret 0;
+                    } else {
+                        if (is_option(arg) == 1) {
+                            /* Handle grouped short options like -ni. */
+                            let j: u64 = 1;
+                            let arglen: u64 = cstr_len(arg);
+                            if (arglen == 1) {
+                                /* lone "-" is a filename/stdin marker, not option */
+                                if (pattern_set == 0) {
+                                    pattern = arg;
+                                    pattern_set = 1;
+                                } else {
+                                    if (file_count == 0) {
+                                        file_start = i;
+                                    }
+                                    file_count = file_count + 1;
+                                }
+                                j = arglen;
+                            }
+                            while (j < arglen) {
+                                let ch: u64 = arg[j];
+                                if (ch == 70) { /* F */
+                                    j = j + 1;
+                                } else {
+                                    if (ch == 105) { /* i */
+                                        icase = 1;
+                                        j = j + 1;
+                                    } else {
+                                        if (ch == 110) { /* n */
+                                            show_num = 1;
+                                            j = j + 1;
+                                        } else {
+                                            if (ch == 118) { /* v */
+                                                invert = 1;
+                                                j = j + 1;
+                                            } else {
+                                                if (ch == 99) { /* c */
+                                                    count_only = 1;
+                                                    j = j + 1;
+                                                } else {
+                                                    if (ch == 108) { /* l */
+                                                        list_only = 1;
+                                                        j = j + 1;
+                                                    } else {
+                                                        if (ch == 72) { /* H */
+                                                            show_name_mode = 1;
+                                                            j = j + 1;
+                                                        } else {
+                                                            if (ch == 104) { /* h */
+                                                                show_name_mode = 2;
+                                                                j = j + 1;
+                                                            } else {
+                                                                write_err("esdgrep: unknown option: -");
+                                                                sys_write(2, arg + j, 1);
+                                                                sys_write(2, "\n", 1);
+                                                                usage();
+                                                                ret 2;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            if (pattern_set == 0) {
+                                pattern = arg;
+                                pattern_set = 1;
+                            } else {
+                                if (file_count == 0) {
+                                    file_start = i;
+                                }
+                                file_count = file_count + 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1;
+    }
+
+    if (pattern_set == 0) {
+        usage();
+        ret 2;
+    }
+
+    let pattern_len: u64 = cstr_len(pattern);
+    let show_name: u64 = 0;
+    if (show_name_mode == 1) {
+        show_name = 1;
+    } else {
+        if (show_name_mode == 2) {
+            show_name = 0;
+        } else {
+            if (file_count > 1) {
+                show_name = 1;
+            }
+        }
+    }
+
+    if (file_count == 0) {
+        /* Read stdin. */
+        let stdin_name: ptr<u8> = "(standard input)";
+        let matches: u64 = search_fd(0, stdin_name, 16, pattern, pattern_len,
+                                     icase, invert, show_name, show_num,
+                                     count_only, list_only);
+        if (matches == 0 - 1) {
+            write_err("esdgrep: error reading standard input\n");
+            ret 2;
+        }
+        if (count_only == 1) {
+            if (show_name == 1) {
+                sys_write(1, stdin_name, 16);
+                sys_write(1, ":", 1);
+            }
+            write_u64(1, matches);
+            sys_write(1, "\n", 1);
+        }
+        if (matches > 0) {
+            ret 0;
+        }
+        ret 1;
+    }
+
+    let fi: u64 = 0;
+    while (fi < file_count) {
+        let path: ptr<u8> = argv(file_start + fi);
+        let path_len: u64 = cstr_len(path);
+        let fd: u64 = 0;
+        let is_stdin: u64 = 0;
+        let open_ok: u64 = 1;
+
+        if (streq(path, "-") == 1) {
+            fd = 0;
+            is_stdin = 1;
+            path = "(standard input)";
+            path_len = 16;
+        } else {
+            fd = sys_open(path, 0);
+            if (fd < 0) {
+                open_ok = 0;
+            }
+        }
+
+        if (open_ok == 0) {
+            write_err("esdgrep: cannot open: ");
+            sys_write(2, path, path_len);
+            sys_write(2, "\n", 1);
+            had_error = 1;
+        } else {
+            let m: u64 = search_fd(fd, path, path_len, pattern, pattern_len,
+                                   icase, invert, show_name, show_num,
+                                   count_only, list_only);
+            if (is_stdin == 0) {
+                sys_close(fd);
+            }
+            if (m == 0 - 1) {
+                write_err("esdgrep: error reading: ");
+                sys_write(2, path, path_len);
+                sys_write(2, "\n", 1);
+                had_error = 1;
+            } else {
+                if (list_only == 1) {
+                    if (m > 0) {
+                        sys_write(1, path, path_len);
+                        sys_write(1, "\n", 1);
+                    }
+                } else {
+                    if (count_only == 1) {
+                        if (show_name == 1) {
+                            sys_write(1, path, path_len);
+                            sys_write(1, ":", 1);
+                        }
+                        write_u64(1, m);
+                        sys_write(1, "\n", 1);
+                    }
+                }
+                if (m > 0) {
+                    had_match = 1;
+                }
+            }
+        }
+        fi = fi + 1;
+    }
+
+    if (had_error == 1) {
+        if (had_match == 1) {
+            ret 2;
+        }
+        ret 2;
+    }
+    if (had_match == 1) {
+        ret 0;
+    }
+    ret 1;
+}

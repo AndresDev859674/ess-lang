@@ -1,0 +1,77 @@
+esdgrep - a lightweight ripgrep-inspired search tool for E//
+============================================================
+
+esdgrep is a small, zero-dependency line-search utility written in E// (.ess).
+It is inspired by ripgrep (https://github.com/BurntSushi/ripgrep) but is not a
+full port: ripgrep is a mature Rust application with regex engines, ignore-file
+handling, parallel directory traversal, encoding support, and much more. esdgrep
+keeps the part that fits E//'s systems-first model - fast, explicit, literal
+line matching over files or standard input.
+
+Status
+------
+Experimental app under apps/esdgrep. Built as a normal E// program with the
+reference compiler (no libc, no runtime in the generated binary).
+
+What it does
+------------
+- Searches for a literal (fixed-string) pattern, one line at a time.
+- Reads from named files, or from standard input when no file is given or when
+  a file name is "-".
+- Prints matching lines to standard output.
+- Exit status: 0 when a match is found, 1 when no match is found, 2 on error.
+
+Options
+-------
+  -F              Literal/fixed-string search (default; accepted for ripgrep
+                  compatibility).
+  -i              Case-insensitive ASCII matching.
+  -n              Print 1-based line numbers.
+  -v              Invert the match (select non-matching lines).
+  -c              Print only a count of matching lines per input.
+  -l              Print only the names of inputs that contain a match.
+  -H              Always print the file name prefix.
+  -h              Never print the file name prefix.
+  --help          Show usage.
+  --version       Show version.
+  --              End of options.
+
+When more than one input is searched, file names are prefixed by default (like
+ripgrep). Use -h/-H to override.
+
+Build and run
+-------------
+From the repository root:
+
+  make
+  ./essc apps/esdgrep/esdgrep.ess -o build/esdgrep
+  ./build/esdgrep pattern file.txt
+  printf 'hello\nworld\n' | ./build/esdgrep hello
+
+Direct-run (no output file left on disk):
+
+  ./essc -dr apps/esdgrep/esdgrep.ess -- pattern file.txt
+
+Examples
+--------
+  ./build/esdgrep TODO src/main.c
+  ./build/esdgrep -n -i "error" build.log
+  ./build/esdgrep -l "fn main" examples/hello.ess examples/arena_test.ess
+  cat README.md | ./build/esdgrep -n E//
+
+Limitations (by design / current E// surface)
+---------------------------------------------
+- Literal matching only (no regular expressions).
+- Case folding is ASCII-only.
+- No recursive directory walk, ignore rules, or globbing.
+- No memory-mapped I/O or parallel search.
+- Lines longer than the internal carry buffer are handled in chunks; matching is
+  line-oriented and buffered for normal text files.
+- Targets the native E// backends that provide sys_open/sys_read/sys_close
+  (Linux targets). Bytecode mode is not the intended runtime for file I/O.
+
+Why this exists
+---------------
+E// favors small, explicit, dependency-free programs. esdgrep is the kind of
+everyday command-line tool that fits that goal: a real utility, implemented in
+plain .ess, compiled to a native binary with no libc and no hidden runtime.
